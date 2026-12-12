@@ -3,6 +3,7 @@
 
 # Runtime / secrets (keep local only)
 adguard/conf/AdGuardHome.yaml
+cloudflared/config.yml
 adguard/work/
 traefik/letsencrypt/
 portainer/data/
@@ -13,5 +14,6 @@ speedtest-tracker/data/
 media/postgres/
 media/model-cache/
 music/data/
+vaultwarden/data/
 netdata/lib/
 netdata/cache/

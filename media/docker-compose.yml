@@ -7,6 +7,8 @@
 #
 # The compose file on main may not be compatible with the latest release.
 
+name: media-server
+
 services:
   immich-server:
     image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
@@ -19,8 +21,6 @@ services:
       - /etc/localtime:/etc/localtime:ro
     env_file:
       - .env
-    ports:
-      - ${IMMICH_HTTP}:2283
     depends_on:
       - redis
       - database

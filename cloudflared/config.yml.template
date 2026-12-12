@@ -1,0 +1,10 @@
+# Public template. Put the real tunnel name and credentials path in
+# cloudflared/config.yml (gitignored) and copy that file to the host.
+# Do not add public hostnames or `cloudflared tunnel route dns` for home services.
+tunnel: TUNNEL_NAME
+credentials-file: /etc/cloudflared/TUNNEL_ID.json
+metrics: 127.0.0.1:8099
+warp-routing:
+  enabled: true
+ingress:
+  - service: http_status:404

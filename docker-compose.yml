@@ -1,3 +1,5 @@
+name: home-server
+
 x-logging: &default-logging
   driver: json-file
   options:
@@ -171,6 +173,29 @@ services:
       - traefik.http.routers.portainer.entrypoints=websecure
       - traefik.http.routers.portainer.tls.certresolver=cf
       - traefik.http.services.portainer.loadbalancer.server.port=9000
+    networks:
+      - monitoring
+
+  # Bitwarden-compatible vault. No host port: only Traefik on websecure.
+  # https://github.com/dani-garcia/vaultwarden/wiki/Using-Docker-Compose
+  vaultwarden:
+    image: vaultwarden/server:1.37.5
+    container_name: vaultwarden
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      DOMAIN: https://vault.${DOMAIN}
+      SIGNUPS_ALLOWED: ${VAULTWARDEN_SIGNUPS_ALLOWED:-false}
+      ADMIN_TOKEN: ${VAULTWARDEN_ADMIN_TOKEN:-}
+      TZ: America/Sao_Paulo
+    volumes:
+      - ./vaultwarden/data:/data
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.vaultwarden.rule=Host(`vault.${DOMAIN}`)
+      - traefik.http.routers.vaultwarden.entrypoints=websecure
+      - traefik.http.routers.vaultwarden.tls.certresolver=cf
+      - traefik.http.services.vaultwarden.loadbalancer.server.port=80
     networks:
       - monitoring
 

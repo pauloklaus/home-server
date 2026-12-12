@@ -175,6 +175,8 @@ filtering:
   blocking_mode: default
   parental_block_host: family-block.dns.adguard.com
   safebrowsing_block_host: standard-block.dns.adguard.com
+  # Keep empty here. Hostnames and the LAN address belong in
+  # adguard/conf/AdGuardHome.yaml, which is gitignored.
   rewrites: []
   safe_fs_patterns:
     - /opt/adguardhome/work/userfilters/*
