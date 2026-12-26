@@ -149,7 +149,7 @@ O Zero Trust não entra no Git. No dashboard:
 
 O Watchtower sobe com a stack principal e, às 4h, recria só os containers com o rótulo `com.centurylinklabs.watchtower.enable=true`. A imagem anterior permanece no disco.
 
-Entram nessa lista, com tag que continua andando: Traefik (`v3`), Loki e Promtail (`3`), Grafana (`11`), AdGuard (`latest`), Speedtest Tracker (`latest`), Vaultwarden (`latest`) e Navidrome (`latest`). O próprio Watchtower fica em `1.25` e não se atualiza.
+Entram nessa lista, com tag que continua andando: Traefik (`v3`), Loki e Promtail (`3`), Grafana (`11.6`; não existe `11`), AdGuard (`latest`), Speedtest Tracker (`latest`), Vaultwarden (`latest`) e Navidrome (`latest`). O próprio Watchtower fica em `1.25` e não se atualiza.
 
 Ficam de fora, de propósito: Immich, o Postgres e o Valkey dele, o Portainer, o Uptime Kuma (`2.4.0`) e o Pairdrop (`1.11.2`). Immich, Vaultwarden e Navidrome sobem à mão depois de copiar `media/postgres`, `vaultwarden/data` ou `music/data`.
 
