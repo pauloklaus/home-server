@@ -1,10 +1,22 @@
-# Public template. Put the real tunnel name and credentials path in
-# cloudflared/config.yml (gitignored) and copy that file to the host.
-# Do not add public hostnames or `cloudflared tunnel route dns` for home services.
+# Public template. Put the real tunnel name, credentials path and
+# send.<DOMAIN> hostname in cloudflared/config.yml (gitignored) and
+# copy that file to the host.
+#
+# Home services stay off public DNS. Pairdrop is the exception:
+# send.<DOMAIN> is published on this tunnel; AdGuard still rewrites
+# the same FQDN to HOME_LAN_IP on the LAN (split-horizon).
+# After filling the hostname:
+#   cloudflared tunnel route dns TUNNEL_NAME send.<DOMAIN>
+# Zone SSL/TLS: Full (strict). Origin is Traefik on :443.
 tunnel: TUNNEL_NAME
 credentials-file: /etc/cloudflared/TUNNEL_ID.json
 metrics: 127.0.0.1:8099
 warp-routing:
   enabled: true
 ingress:
+  - hostname: send.EXAMPLE.com
+    service: https://127.0.0.1:443
+    originRequest:
+      originServerName: send.EXAMPLE.com
+      httpHostHeader: send.EXAMPLE.com
   - service: http_status:404

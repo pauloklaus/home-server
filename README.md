@@ -1,8 +1,8 @@
 # HomeServer
 
-Stack Docker da rede local: AdGuard filtra o DNS, Traefik termina TLS com Let's Encrypt (DNS-01 na Cloudflare) e os serviços ficam só em subdomínios de `${DOMAIN}` resolvidos pelo AdGuard. Nada disso é publicado na Cloudflare. Fora de casa, o cliente WARP entra na LAN (`<LAN_CIDR>`) pelo túnel.
+Stack Docker da rede local: AdGuard filtra o DNS, Traefik termina TLS com Let's Encrypt (DNS-01 na Cloudflare) e os serviços caseiros ficam em subdomínios de `${DOMAIN}` resolvidos pelo AdGuard. Fora de casa, o cliente WARP entra na LAN (`<LAN_CIDR>`) pelo túnel.
 
-Immich fica em `media/` e Navidrome em `music/`.
+A exceção pública é o Pairdrop (`send.${DOMAIN}`): o mesmo FQDN no túnel Cloudflare (internet) e no rewrite do AdGuard (LAN). Immich fica em `media/` e Navidrome em `music/`.
 
 ## Arquitetura
 
@@ -15,15 +15,19 @@ Immich fica em `media/` e Navidrome em `music/`.
 | **Speedtest Tracker** | Histórico Ookla do uplink (a cada 6 h) | `https://speedtracker.${DOMAIN}` |
 | **Portainer** | Gestão de containers | `https://portainer.${DOMAIN}` |
 | **Vaultwarden** | Cofre Bitwarden | `https://vault.${DOMAIN}` |
+| **Uptime Kuma** | Monitoramento HTTP dos serviços | `https://uptime.${DOMAIN}` |
+| **Pairdrop** | Envio de arquivos na LAN e na internet | `https://send.${DOMAIN}` |
 | **Immich** (`media/`) | Galeria de fotos/vídeos | `https://media.${DOMAIN}` |
 | **Navidrome** (`music/`) | Streaming de música | `https://music.${DOMAIN}` |
 
-Dois caminhos, o mesmo Traefik:
+Dois caminhos para os serviços caseiros, o mesmo Traefik:
 
 1. **LAN.** O DHCP entrega `HOME_LAN_IP` como DNS. O AdGuard responde os hostnames acima com esse IP. O cliente fala HTTPS com o Traefik na porta 443.
-2. **Fora de casa.** O WARP envia `<LAN_CIDR>` pelo túnel e resolve os mesmos FQDNs via Local Domain Fallback no AdGuard. Não há registro A/CNAME público nem `tunnel route dns` para esses nomes.
+2. **Fora de casa (WARP).** O WARP envia `<LAN_CIDR>` pelo túnel e resolve os mesmos FQDNs via Local Domain Fallback no AdGuard.
 
-O apex e os serviços que precisam continuar públicos ficam na Cloudflare. O fallback do WARP é **por FQDN**, nunca o domínio inteiro, para não capturar outros hosts da mesma zona.
+O Pairdrop tem um terceiro caminho: **internet sem WARP.** `send.${DOMAIN}` tem hostname público no túnel. Quem não usa o AdGuard cai no CNAME da Cloudflare; quem usa o AdGuard (LAN ou fallback do WARP) recebe `HOME_LAN_IP` e fala direto com o Traefik. Split-horizon: o rewrite local ganha do DNS público.
+
+O apex e o que mais precisar ficar público continuam na Cloudflare. O fallback do WARP é **por FQDN**, nunca o domínio inteiro, para não capturar outros hosts da zona.
 
 Redes Compose: `monitoring` (stack principal) e `proxy` (externa; Immich, Navidrome e Traefik).
 
@@ -34,7 +38,7 @@ Redes Compose: `monitoring` (stack principal) e `proxy` (externa; Immich, Navidr
 ├── docker-compose.yml
 ├── .env.template
 ├── adguard/conf/AdGuardHome.yaml.template
-├── cloudflared/config.yml.template          # WARP routing, sem hostname público
+├── cloudflared/config.yml.template          # WARP + send.${DOMAIN} público
 ├── host/resolv.conf                         # AdGuard, depois DNS público
 ├── host/systemd/resolved.conf.d/adguard.conf
 ├── traefik/letsencrypt/
@@ -42,7 +46,8 @@ Redes Compose: `monitoring` (stack principal) e `proxy` (externa; Immich, Navidr
 ├── promtail/promtail.yaml
 ├── grafana/provisioning/
 ├── media/                                   # Immich
-└── music/                                   # Navidrome
+├── music/                                   # Navidrome
+└── uptime-kuma/                             # dados gitignored; bind em data/
 ```
 
 `.env`, `adguard/conf/AdGuardHome.yaml`, `cloudflared/config.yml`, dados e certificados estão no `.gitignore`. O repositório é público: IP, domínio e credencial do túnel ficam só nesses arquivos. Copie-os para o servidor. Não versione o preenchido.
@@ -56,7 +61,7 @@ Redes Compose: `monitoring` (stack principal) e `proxy` (externa; Immich, Navidr
   docker network create proxy
   ```
 
-- Domínio na Cloudflare e token com permissão de edição DNS na zona (só para o challenge ACME; os hostnames caseiros não precisam de registro público)
+- Domínio na Cloudflare e token com permissão de edição DNS na zona (ACME DNS-01; hostnames caseiros sem registro público, salvo `send.${DOMAIN}`)
 - Cliente Cloudflare One (WARP) nos dispositivos que acessam a LAN de fora
 
 ## Configuração
@@ -94,7 +99,7 @@ Redes Compose: `monitoring` (stack principal) e `proxy` (externa; Immich, Navidr
    cp adguard/conf/AdGuardHome.yaml.template adguard/conf/AdGuardHome.yaml
    ```
 
-   Em `filtering.rewrites`, um item por FQDN (`traefik.${DOMAIN}`, `dns.${DOMAIN}`, `logs.${DOMAIN}`, `speedtracker.${DOMAIN}`, `portainer.${DOMAIN}`, `media.${DOMAIN}`, `music.${DOMAIN}`, `vault.${DOMAIN}`), todos com `answer` igual a `HOME_LAN_IP`. O AdGuard não expande variáveis.
+   Em `filtering.rewrites`, um item por FQDN (`traefik.${DOMAIN}`, `dns.${DOMAIN}`, `logs.${DOMAIN}`, `speedtracker.${DOMAIN}`, `portainer.${DOMAIN}`, `media.${DOMAIN}`, `music.${DOMAIN}`, `vault.${DOMAIN}`, `uptime.${DOMAIN}`, `send.${DOMAIN}`), todos com `answer` igual a `HOME_LAN_IP`. O AdGuard não expande variáveis. `send.${DOMAIN}` também existe no DNS público do túnel; o rewrite é o que desvia a LAN para o Traefik.
 
 3. No roteador, o DNS do DHCP da LAN é o `HOME_LAN_IP`. Sem isso os clientes não passam pelo filtro nem enxergam os subdomínios.
 
@@ -132,11 +137,21 @@ O Zero Trust não entra no Git. No dashboard:
    - `media.${DOMAIN}`
    - `music.${DOMAIN}`
    - `vault.${DOMAIN}`
+   - `uptime.${DOMAIN}`
+   - `send.${DOMAIN}`
 4. No Gateway, proxy TCP e UDP (o DNS interno é UDP).
-5. Apague da zona Cloudflare os registros A privados desses hostnames e as rotas públicas `media` / `music` do túnel.
+5. Apague da zona Cloudflare os registros A privados dos hostnames **caseiros** e as rotas públicas `media` / `music` do túnel. Deixe o CNAME de `send.${DOMAIN}` apontando para o túnel (`cloudflared tunnel route dns TUNNEL_NAME send.${DOMAIN}`). SSL/TLS da zona em **Full (strict)**.
 6. No host, copie o `cloudflared/config.yml` local (gitignored, preenchido a partir do template) por cima do config que o systemd já lê e reinicie o `cloudflared`.
 
-   O template não publica hostname. O ingress final é `http_status:404`; o acesso remoto é o CIDR da LAN.
+   O ingress publica só `send.${DOMAIN}` (origem `https://127.0.0.1:443`, SNI/Host do Pairdrop). O catch-all continua `http_status:404`; o resto do acesso remoto é o CIDR da LAN.
+
+## Atualizações
+
+O Watchtower sobe com a stack principal e, às 4h, recria só os containers com o rótulo `com.centurylinklabs.watchtower.enable=true`. A imagem anterior permanece no disco.
+
+Entram nessa lista, com tag que continua andando: Traefik (`v3`), Loki e Promtail (`3`), Grafana (`11`), AdGuard (`latest`), Speedtest Tracker (`latest`), Vaultwarden (`latest`) e Navidrome (`latest`). O próprio Watchtower fica em `1.25` e não se atualiza.
+
+Ficam de fora, de propósito: Immich, o Postgres e o Valkey dele, o Portainer, o Uptime Kuma (`2.4.0`) e o Pairdrop (`1.11.2`). Immich, Vaultwarden e Navidrome sobem à mão depois de copiar `media/postgres`, `vaultwarden/data` ou `music/data`.
 
 ## Operação
 
@@ -155,8 +170,15 @@ Na primeira subida do Navidrome, abra `https://music.${DOMAIN}` e crie o admin. 
 
 Vaultwarden: `https://vault.${DOMAIN}`. Com `VAULTWARDEN_SIGNUPS_ALLOWED=true`, crie a conta e volte a variável para `false`.
 
-Endpoints HTTPS, todos via AdGuard, nenhum deles na Cloudflare:
+Uptime Kuma: `https://uptime.${DOMAIN}` (só LAN/WARP). Na primeira subida, crie o admin.
+
+Pairdrop: `https://send.${DOMAIN}`. Na LAN e no WARP o AdGuard manda para o Traefik; na internet o túnel chega no mesmo Traefik em `127.0.0.1:443`.
+
+Endpoints HTTPS via AdGuard (LAN/WARP):
 
 - `traefik.${DOMAIN}` · `dns.${DOMAIN}` · `logs.${DOMAIN}`
 - `speedtracker.${DOMAIN}` · `portainer.${DOMAIN}` · `vault.${DOMAIN}`
+- `uptime.${DOMAIN}` · `send.${DOMAIN}`
 - `media.${DOMAIN}` · `music.${DOMAIN}`
+
+Único hostname também público na Cloudflare: `send.${DOMAIN}`.

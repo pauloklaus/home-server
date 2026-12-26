@@ -15,5 +15,6 @@ media/postgres/
 media/model-cache/
 music/data/
 vaultwarden/data/
+uptime-kuma/data/
 netdata/lib/
 netdata/cache/

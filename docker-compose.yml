@@ -6,9 +6,11 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+x-watchtower: &watchtower "com.centurylinklabs.watchtower.enable=true"
+
 services:
   traefik:
-    image: traefik:v3.6
+    image: traefik:v3
     container_name: traefik
     restart: unless-stopped
     logging: *default-logging
@@ -37,6 +39,7 @@ services:
       - ./traefik/letsencrypt:/letsencrypt
     labels:
       - traefik.enable=true
+      - *watchtower
       - traefik.http.routers.traefik.rule=Host(`traefik.${DOMAIN}`)
       - traefik.http.routers.traefik.entrypoints=websecure
       - traefik.http.routers.traefik.tls.certresolver=cf
@@ -46,7 +49,7 @@ services:
       - proxy
 
   loki:
-    image: grafana/loki:3.3.2
+    image: grafana/loki:3
     container_name: loki
     restart: unless-stopped
     logging: *default-logging
@@ -56,11 +59,13 @@ services:
     volumes:
       - ./loki/loki-config.yaml:/etc/loki/local-config.yaml:ro
       - ./loki/data:/loki
+    labels:
+      - *watchtower
     networks:
       - monitoring
 
   promtail:
-    image: grafana/promtail:3.3.2
+    image: grafana/promtail:3
     container_name: promtail
     restart: unless-stopped
     logging: *default-logging
@@ -75,11 +80,13 @@ services:
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /var/log:/var/log/host:ro
+    labels:
+      - *watchtower
     networks:
       - monitoring
 
   grafana:
-    image: grafana/grafana:11.4.0
+    image: grafana/grafana:11
     container_name: grafana
     restart: unless-stopped
     logging: *default-logging
@@ -95,6 +102,7 @@ services:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
     labels:
       - traefik.enable=true
+      - *watchtower
       - traefik.http.routers.grafana.rule=Host(`logs.${DOMAIN}`)
       - traefik.http.routers.grafana.entrypoints=websecure
       - traefik.http.routers.grafana.tls.certresolver=cf
@@ -103,7 +111,7 @@ services:
       - monitoring
 
   adguard:
-    image: adguard/adguardhome:v0.107.73@sha256:7fbf01d73ecb7a32d2d9e6cef8bf88e64bd787889ca80a1e8bce30cd4c084442
+    image: adguard/adguardhome:latest
     container_name: adguard
     restart: always
     logging: *default-logging
@@ -116,6 +124,7 @@ services:
       - 53:53/tcp
     labels:
       - traefik.enable=true
+      - *watchtower
       - traefik.http.routers.adguard.rule=Host(`dns.${DOMAIN}`)
       - traefik.http.routers.adguard.entrypoints=websecure
       - traefik.http.routers.adguard.tls.certresolver=cf
@@ -126,7 +135,7 @@ services:
   # Ookla ISP history (home uplink). Not LibreSpeed (server self-test).
   # Docs: https://docs.speedtest-tracker.dev/getting-started/installation/using-docker-compose
   speedtest-tracker:
-    image: lscr.io/linuxserver/speedtest-tracker:1.14.5
+    image: lscr.io/linuxserver/speedtest-tracker:latest
     container_name: speedtest-tracker
     restart: unless-stopped
     logging: *default-logging
@@ -146,6 +155,7 @@ services:
       - ./speedtest-tracker/data:/config
     labels:
       - traefik.enable=true
+      - *watchtower
       - traefik.http.routers.speedtracker.rule=Host(`speedtracker.${DOMAIN}`)
       - traefik.http.routers.speedtracker.entrypoints=websecure
       - traefik.http.routers.speedtracker.tls.certresolver=cf
@@ -169,6 +179,7 @@ services:
       - ./portainer/data:/data
     labels:
       - traefik.enable=true
+      - *watchtower
       - traefik.http.routers.portainer.rule=Host(`portainer.${DOMAIN}`)
       - traefik.http.routers.portainer.entrypoints=websecure
       - traefik.http.routers.portainer.tls.certresolver=cf
@@ -179,7 +190,7 @@ services:
   # Bitwarden-compatible vault. No host port: only Traefik on websecure.
   # https://github.com/dani-garcia/vaultwarden/wiki/Using-Docker-Compose
   vaultwarden:
-    image: vaultwarden/server:1.37.5
+    image: vaultwarden/server:latest
     container_name: vaultwarden
     restart: unless-stopped
     logging: *default-logging
@@ -192,12 +203,78 @@ services:
       - ./vaultwarden/data:/data
     labels:
       - traefik.enable=true
+      - *watchtower
       - traefik.http.routers.vaultwarden.rule=Host(`vault.${DOMAIN}`)
       - traefik.http.routers.vaultwarden.entrypoints=websecure
       - traefik.http.routers.vaultwarden.tls.certresolver=cf
       - traefik.http.services.vaultwarden.loadbalancer.server.port=80
     networks:
       - monitoring
+
+  # LAN-only. Pinned; Watchtower does not bump this tag.
+  # https://github.com/louislam/uptime-kuma
+  uptime:
+    image: louislam/uptime-kuma:2.4.0
+    container_name: uptime-kuma
+    restart: unless-stopped
+    logging: *default-logging
+    volumes:
+      - ./uptime-kuma/data:/app/data
+    networks:
+      - monitoring
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.uptime.rule=Host(`uptime.${DOMAIN}`)
+      - traefik.http.routers.uptime.entrypoints=websecure
+      - traefik.http.routers.uptime.tls.certresolver=cf
+      - traefik.http.services.uptime.loadbalancer.server.port=3001
+    healthcheck:
+      test: ["CMD-SHELL", "extra/healthcheck"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Public via Cloudflare Tunnel; LAN still hits Traefik via AdGuard rewrite.
+  # Pinned; Watchtower does not bump this tag.
+  pairdrop:
+    image: lscr.io/linuxserver/pairdrop:1.11.2
+    container_name: pairdrop
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/Sao_Paulo
+    networks:
+      - monitoring
+    restart: unless-stopped
+    logging: *default-logging
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.pairdrop.rule=Host(`send.${DOMAIN}`)
+      - traefik.http.routers.pairdrop.entrypoints=websecure
+      - traefik.http.routers.pairdrop.tls.certresolver=cf
+      - traefik.http.services.pairdrop.loadbalancer.server.port=3000
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # Recreates only containers that opt in with the watchtower label.
+  # Pinned to 1.25 so this updater does not replace itself.
+  watchtower:
+    image: nickfedor/watchtower:1.25
+    container_name: watchtower
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      TZ: America/Sao_Paulo
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_CLEANUP: "false"
+      WATCHTOWER_SCHEDULE: "0 4 * * *"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
 
 networks:
   monitoring:

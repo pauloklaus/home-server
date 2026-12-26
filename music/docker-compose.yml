@@ -20,6 +20,7 @@ services:
       - ${MUSIC_LOCATION}:/music:ro
     labels:
       - traefik.enable=true
+      - com.centurylinklabs.watchtower.enable=true
       - traefik.docker.network=proxy
       - traefik.http.routers.navidrome.rule=Host(`music.${DOMAIN}`)
       - traefik.http.routers.navidrome.entrypoints=websecure
