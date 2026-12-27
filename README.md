@@ -127,7 +127,7 @@ O Zero Trust não entra no Git. No dashboard:
 
 1. No túnel, ligue o roteamento WARP e crie a rota CIDR `<LAN_CIDR>`.
 2. No perfil do dispositivo, Split Tunnel em modo **Include**, com `<LAN_CIDR>`.
-3. Local Domain Fallback. O campo Domain é um sufixo, então cada entrada é o FQDN inteiro, com o DNS em `HOME_LAN_IP`. Um rótulo solto (`traefik`) não casa com `traefik.${DOMAIN}`, e o domínio inteiro capturaria os outros hosts da zona:
+3. Local Domain Fallback. O campo Domain é um sufixo, então cada entrada é o FQDN inteiro, com o DNS em `HOME_LAN_IP`. Um rótulo solto (`traefik`) não casa com `traefik.${DOMAIN}`, e o domínio inteiro capturaria os outros hosts da zona. Essa lista **não se atualiza sozinha**: hostname novo no AdGuard continua invisível na WARP até entrar aqui, no painel.
 
    - `traefik.${DOMAIN}`
    - `dns.${DOMAIN}`
@@ -163,6 +163,17 @@ docker compose -f media/docker-compose.yml up -d
 mkdir -p /storage/music music/data
 docker compose -f music/docker-compose.yml up -d
 ```
+
+### Novo serviço
+
+Na LAN o rewrite do AdGuard basta. Fora de casa a WARP só resolve o FQDN se ele estiver no Local Domain Fallback. Sem esse passo o container pode estar saudável e o HTTPS falhar com erro de DNS.
+
+1. Publique o serviço no Traefik (`Host(\`nome.${DOMAIN}\`)`, entrypoint `websecure`, certresolver `cf`).
+2. No AdGuard, acrescente o rewrite `nome.${DOMAIN}` → `HOME_LAN_IP`.
+3. No Zero Trust, perfil do dispositivo → **Local Domain Fallback**, acrescente o FQDN inteiro `nome.${DOMAIN}` com DNS `HOME_LAN_IP`. Isso é manual no painel; o Git e o Compose não alteram essa lista.
+4. Reconecte a WARP e confira `nome.${DOMAIN}`: tem de responder `HOME_LAN_IP`, o mesmo resultado de `vault.${DOMAIN}`.
+
+Não cadastre `${DOMAIN}` inteiro no fallback: o sufixo captura o apex, o `www` e os demais hosts públicos da zona.
 
 Immich e Navidrome não publicam mais `8201`/`8202`. O Traefik fala com eles pela rede `proxy` (portas 2283 e 4533 dentro da rede). Recrie os containers depois de atualizar o compose para soltar essas portas do host.
 
